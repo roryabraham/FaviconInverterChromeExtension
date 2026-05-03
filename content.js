@@ -228,6 +228,44 @@
     }
 
     /**
+     * @param {MutationRecord[]} records
+     * @returns {boolean}
+     */
+    static mutationTouchesIconLinks(records) {
+      /** @param {Node} node */
+      const subtreeHasIconLink = (node) => {
+        if (!(node instanceof Element)) {
+          return false;
+        }
+        if (node.matches('link[rel*="icon"]')) {
+          return true;
+        }
+        return !!node.querySelector('link[rel*="icon"]');
+      };
+
+      for (const record of records) {
+        if (record.type === 'childList') {
+          for (const n of record.addedNodes) {
+            if (subtreeHasIconLink(n)) {
+              return true;
+            }
+          }
+          for (const n of record.removedNodes) {
+            if (subtreeHasIconLink(n)) {
+              return true;
+            }
+          }
+        } else if (record.type === 'attributes') {
+          const { target } = record;
+          if (target instanceof Element && target.matches('link[rel*="icon"]')) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /**
      * @param {string} imageUrl
      * @returns {Promise<string | null>}
      */
@@ -381,7 +419,12 @@
       const head = document.head;
       if (head) {
         Log.log('MutationObserver attached to document.head');
-        const observer = new MutationObserver(() => this._scheduleApply());
+        const observer = new MutationObserver((records) => {
+          if (!FaviconProcessor.mutationTouchesIconLinks(records)) {
+            return;
+          }
+          this._scheduleApply();
+        });
         observer.observe(head, {
           childList: true,
           subtree: true,
