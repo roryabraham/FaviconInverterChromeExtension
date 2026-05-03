@@ -1,7 +1,7 @@
 (() => {
   /** Console output and collapsed groups per favicon pass. */
   class Log {
-    static debug = true;
+    static debug = false;
     static prefix = '[Dark Favicon]';
 
     static log(...args) {

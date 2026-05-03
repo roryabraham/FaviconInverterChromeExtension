@@ -12,7 +12,9 @@ No build step — `manifest.json` and `content.js` are loaded as-is.
 
 ## Tuning
 
-Darkness detection knobs are static fields on `FaviconDarkHeuristic` in `content.js`. Logging is controlled by `FaviconLog.debug` (default `true`); logs appear in the **page** DevTools console under `[Dark Favicon]` groups.
+Darkness detection knobs are static fields on `DarkHeuristic` in `content.js`.
+
+**Logging:** Set `Log.debug = true` at the top of `content.js` (inside the `Log` class) to enable verbose `[Dark Favicon]` logs in the **page** DevTools console. Default is off for performance.
 
 ## Limitations
 
