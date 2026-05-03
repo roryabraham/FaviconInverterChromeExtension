@@ -198,16 +198,10 @@
         return null;
       }
 
-      const out = document.createElement('canvas');
-      out.width = canvas.width;
-      out.height = canvas.height;
-      const octx = out.getContext('2d');
-      if (!octx) {
-        throw new Error('no 2d context (out)');
-      }
-      octx.filter = 'invert(1)';
-      octx.drawImage(canvas, 0, 0);
-      const dataUrl = out.toDataURL('image/png');
+      ctx.filter = 'invert(1)';
+      ctx.drawImage(canvas, 0, 0);
+      ctx.filter = 'none';
+      const dataUrl = canvas.toDataURL('image/png');
       Log.log('inverted data URL length', dataUrl.length);
       return dataUrl;
     }
