@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "GitHub Dark Favicon",
+  "version": "1.0.0",
+  "description": "Inverts GitHub's tab favicon for visibility in dark Chrome themes.",
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
