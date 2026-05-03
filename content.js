@@ -311,6 +311,10 @@
           if (pngUrl === imageUrl) {
             throw firstErr;
           }
+          const errMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+          if (!errMsg.includes('404')) {
+            throw firstErr;
+          }
           Log.log('primary failed; trying PNG sibling', { imageUrl, pngUrl, firstErr });
           try {
             const result = await fetchAndProcess(pngUrl);
