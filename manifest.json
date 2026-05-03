@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "GitHub Dark Favicon",
+  "name": "Favicon Inverter",
   "version": "1.0.0",
-  "description": "Inverts GitHub's tab favicon for visibility in dark Chrome themes.",
+  "description": "On each site, if favicon pixels are mostly dark, replaces tab icons with an inverted copy for dark browser themes.",
   "content_scripts": [
     {
-      "matches": ["https://github.com/*"],
+      "matches": ["http://*/*", "https://*/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }
