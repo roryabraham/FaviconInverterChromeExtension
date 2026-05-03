@@ -77,7 +77,7 @@
 
       for (let y = 0; y < h; y += this.SAMPLE_STRIDE) {
         for (let x = 0; x < w; x += this.SAMPLE_STRIDE) {
-          const i = (Math.floor(y) * w + Math.floor(x)) * 4;
+          const i = (y * w + x) * 4;
           const a = data[i + 3];
           if (a < 10) {
             continue;
