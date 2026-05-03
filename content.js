@@ -65,7 +65,7 @@
       const small = document.createElement('canvas');
       small.width = w;
       small.height = h;
-      const sctx = small.getContext('2d');
+      const sctx = small.getContext('2d', { willReadFrequently: true });
       if (!sctx) {
         return { shouldInvert: false, darkRatio: 0, opaqueSamples: 0 };
       }
@@ -184,7 +184,7 @@
       const canvas = document.createElement('canvas');
       canvas.width = decoded.width;
       canvas.height = decoded.height;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) {
         decoded.dispose();
         throw new Error('no 2d context');
