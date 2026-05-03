@@ -1,6 +1,6 @@
 (() => {
   /** Console output and collapsed groups per favicon pass. */
-  class FaviconLog {
+  class Log {
     static debug = true;
     static prefix = '[Dark Favicon]';
 
@@ -31,15 +31,19 @@
   }
 
   /** Sampled luminance on a canvas; decides whether the glyph is dark enough to invert. */
-  class FaviconDarkHeuristic {
+  class DarkHeuristic {
     /** Luminance threshold (BT.709, 0–255): sampled pixels below this count as “dark”. */
     static DARK_LUM_MAX = 130;
+
     /** Invert only if at least this fraction of opaque samples are dark (0–1). */
     static DARK_FRACTION_MIN = 0.52;
+
     /** Need this many non-transparent samples or we skip inverting (unknown / too sparse). */
     static MIN_OPAQUE_SAMPLES = 12;
+
     /** Downscale longest icon side to this for analysis (speed; favicon detail isn’t critical). */
     static ANALYSIS_MAX_SIDE = 64;
+
     /** Sample every Nth pixel along x and y when scoring darkness (larger = faster, coarser). */
     static SAMPLE_STRIDE = 2;
 
@@ -90,13 +94,13 @@
       }
 
       if (opaque < this.MIN_OPAQUE_SAMPLES) {
-        FaviconLog.log('luminance: too few opaque samples; not inverting', { opaque });
+        Log.log('luminance: too few opaque samples; not inverting', { opaque });
         return { shouldInvert: false, darkRatio: 0, opaqueSamples: opaque };
       }
 
       const darkRatio = dark / opaque;
       const shouldInvert = darkRatio >= this.DARK_FRACTION_MIN;
-      FaviconLog.log('luminance', {
+      Log.log('luminance', {
         darkRatio: Math.round(darkRatio * 1000) / 1000,
         opaqueSamples: opaque,
         shouldInvert,
@@ -106,7 +110,7 @@
   }
 
   /** Fetch blob → decode → dark check → optional invert to PNG data URL. */
-  class FaviconImagePipeline {
+  class ImagePipeline {
     static svgUrlToPngSibling(imageUrl) {
       return imageUrl.replace(/\.svg(?=$|[?#])/i, '.png');
     }
@@ -119,7 +123,7 @@
     static async decodeBlobForCanvas(blob) {
       try {
         const bitmap = await createImageBitmap(blob);
-        FaviconLog.log('bitmap', { width: bitmap.width, height: bitmap.height });
+        Log.log('bitmap', { width: bitmap.width, height: bitmap.height });
         return {
           width: bitmap.width,
           height: bitmap.height,
@@ -131,7 +135,7 @@
           },
         };
       } catch (err) {
-        FaviconLog.log(
+        Log.log(
           'createImageBitmap failed; trying HTMLImageElement',
           err instanceof Error ? err.message : err,
         );
@@ -158,7 +162,7 @@
         if (!width || !height) {
           throw new Error('decoded image has zero size');
         }
-        FaviconLog.log('HTMLImageElement', { width, height });
+        Log.log('HTMLImageElement', { width, height });
         return {
           width,
           height,
@@ -189,7 +193,7 @@
       decoded.draw(ctx);
       decoded.dispose();
 
-      const { shouldInvert } = FaviconDarkHeuristic.analyze(canvas);
+      const { shouldInvert } = DarkHeuristic.analyze(canvas);
       if (!shouldInvert) {
         return null;
       }
@@ -204,7 +208,7 @@
       octx.filter = 'invert(1)';
       octx.drawImage(canvas, 0, 0);
       const dataUrl = out.toDataURL('image/png');
-      FaviconLog.log('inverted data URL length', dataUrl.length);
+      Log.log('inverted data URL length', dataUrl.length);
       return dataUrl;
     }
   }
@@ -236,13 +240,13 @@
     async processedDataUrlFor(imageUrl) {
       if (this._cache.has(imageUrl)) {
         const cached = this._cache.get(imageUrl);
-        FaviconLog.log('cache hit', imageUrl.slice(0, 80) + (imageUrl.length > 80 ? '…' : ''));
+        Log.log('cache hit', imageUrl.slice(0, 80) + (imageUrl.length > 80 ? '…' : ''));
         return cached === FaviconProcessor.CACHE_SKIP ? null : /** @type {string} */ (cached);
       }
 
       const pending = this._inflight.get(imageUrl);
       if (pending) {
-        FaviconLog.log('await in-flight fetch', imageUrl.slice(0, 80) + (imageUrl.length > 80 ? '…' : ''));
+        Log.log('await in-flight fetch', imageUrl.slice(0, 80) + (imageUrl.length > 80 ? '…' : ''));
         return pending;
       }
 
@@ -256,14 +260,14 @@
         };
 
         const fetchAndProcess = async (url) => {
-          FaviconLog.log('fetch', url);
+          Log.log('fetch', url);
           const response = await fetch(url, { credentials: 'same-origin' });
           if (!response.ok) {
             throw new Error(`fetch ${response.status} ${response.statusText}`);
           }
           const blob = await response.blob();
-          FaviconLog.log('blob', { type: blob.type, size: blob.size });
-          return FaviconImagePipeline.blobToInvertedPngIfDark(blob);
+          Log.log('blob', { type: blob.type, size: blob.size });
+          return ImagePipeline.blobToInvertedPngIfDark(blob);
         };
 
         try {
@@ -271,11 +275,11 @@
           storeResult(result);
           return result;
         } catch (firstErr) {
-          const pngUrl = FaviconImagePipeline.svgUrlToPngSibling(imageUrl);
+          const pngUrl = ImagePipeline.svgUrlToPngSibling(imageUrl);
           if (pngUrl === imageUrl) {
             throw firstErr;
           }
-          FaviconLog.log('primary failed; trying PNG sibling', { imageUrl, pngUrl, firstErr });
+          Log.log('primary failed; trying PNG sibling', { imageUrl, pngUrl, firstErr });
           try {
             const result = await fetchAndProcess(pngUrl);
             storeResult(result);
@@ -298,10 +302,10 @@
      * @param {'initial' | 'dom-change'} reason
      */
     async applyFavicons(reason) {
-      FaviconLog.beginPassGroup(reason);
+      Log.beginPassGroup(reason);
       try {
         const links = document.querySelectorAll('link[rel*="icon"]');
-        FaviconLog.log('link count', links.length);
+        Log.log('link count', links.length);
 
         const tasks = [];
 
@@ -309,40 +313,40 @@
           const rel = link.getAttribute('rel');
           const raw = link.getAttribute('href');
           if (!raw) {
-            FaviconLog.log('skip link (no href)', { rel });
+            Log.log('skip link (no href)', { rel });
             continue;
           }
           if (raw.startsWith('data:')) {
-            FaviconLog.log('skip link (already data:)', { rel, hrefPreview: raw.slice(0, 48) + '…' });
+            Log.log('skip link (already data:)', { rel, hrefPreview: raw.slice(0, 48) + '…' });
             continue;
           }
 
           const resolved = FaviconProcessor.resolveIconUrl(raw);
           if (!resolved) {
-            FaviconLog.logWarn('skip link (bad href)', { rel, raw });
+            Log.logWarn('skip link (bad href)', { rel, raw });
             continue;
           }
 
-          FaviconLog.log('queue process', { rel, raw, resolved });
+          Log.log('queue process', { rel, raw, resolved });
 
           tasks.push(
             this.processedDataUrlFor(resolved).then(
               (dataUrl) => {
                 if (dataUrl == null) {
-                  FaviconLog.log('skip set (icon not dark enough or no change)', {
+                  Log.log('skip set (icon not dark enough or no change)', {
                     rel,
                     resolved: resolved.slice(0, 60),
                   });
                   return;
                 }
                 link.href = dataUrl;
-                FaviconLog.log('set link.href', {
+                Log.log('set link.href', {
                   rel,
                   from: resolved.slice(0, 60) + (resolved.length > 60 ? '…' : ''),
                 });
               },
               (err) => {
-                FaviconLog.logWarn('process failed', {
+                Log.logWarn('process failed', {
                   rel,
                   resolved,
                   message: err instanceof Error ? err.message : String(err),
@@ -354,13 +358,13 @@
         }
 
         if (tasks.length === 0) {
-          FaviconLog.log('no icon links to process');
+          Log.log('no icon links to process');
         }
 
         await Promise.all(tasks);
-        FaviconLog.log('done');
+        Log.log('done');
       } finally {
-        FaviconLog.endPassGroup();
+        Log.endPassGroup();
       }
     }
 
@@ -376,13 +380,13 @@
     }
 
     start() {
-      FaviconLog.log('content script loaded', { href: location.href, origin: location.origin });
+      Log.log('content script loaded', { href: location.href, origin: location.origin });
 
       void this.applyFavicons('initial');
 
       const head = document.head;
       if (head) {
-        FaviconLog.log('MutationObserver attached to document.head');
+        Log.log('MutationObserver attached to document.head');
         const observer = new MutationObserver(() => this._scheduleApply());
         observer.observe(head, {
           childList: true,
@@ -391,7 +395,7 @@
           attributeFilter: ['href', 'rel'],
         });
       } else {
-        FaviconLog.logWarn('document.head missing — observer not attached');
+        Log.logWarn('document.head missing — observer not attached');
       }
     }
   }
