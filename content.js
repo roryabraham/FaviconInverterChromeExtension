@@ -111,6 +111,18 @@
 
   /** Fetch blob → decode → dark check → optional invert to PNG data URL. */
   class ImagePipeline {
+    /**
+     * Maximum luminance (BT.709, 0–255) for a pixel to be considered dark enough to invert.
+     * Pixels brighter than this are already visible on dark backgrounds.
+     */
+    static INVERT_LUM_MAX = 100;
+
+    /**
+     * Maximum chroma (max(R,G,B) − min(R,G,B), 0–255) for a pixel to be treated as
+     * achromatic (gray/black). Pixels with higher chroma are colorful and are left alone.
+     */
+    static INVERT_CHROMA_MAX = 40;
+
     static svgUrlToPngSibling(imageUrl) {
       return imageUrl.replace(/\.svg(?=$|[?#])/i, '.png');
     }
@@ -198,12 +210,45 @@
         return null;
       }
 
-      ctx.filter = 'invert(1)';
-      ctx.drawImage(canvas, 0, 0);
-      ctx.filter = 'none';
+      this.smartInvertPixels(ctx, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/png');
       Log.log('inverted data URL length', dataUrl.length);
       return dataUrl;
+    }
+
+    /**
+     * Per-pixel smart invert: only flips pixels that are both dark (low luminance) and
+     * achromatic (low chroma). Colorful pixels are left unchanged so hues like red and
+     * green are preserved even when the overall icon is dark-themed.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {number} width
+     * @param {number} height
+     */
+    static smartInvertPixels(ctx, width, height) {
+      const imageData = ctx.getImageData(0, 0, width, height);
+      const { data } = imageData;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 10) {
+          continue;
+        }
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        // High chroma means the pixel is colorful — leave it alone.
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        if (chroma >= this.INVERT_CHROMA_MAX) {
+          continue;
+        }
+        // Pixel is grayish; only invert if it's actually dark.
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (lum >= this.INVERT_LUM_MAX) {
+          continue;
+        }
+        data[i] = 255 - r;
+        data[i + 1] = 255 - g;
+        data[i + 2] = 255 - b;
+      }
+      ctx.putImageData(imageData, 0, 0);
     }
   }
 
