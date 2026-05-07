@@ -119,9 +119,21 @@
 
     /**
      * Maximum chroma (max(R,G,B) − min(R,G,B), 0–255) for a pixel to be treated as
-     * achromatic (gray/black). Pixels with higher chroma are colorful and are left alone.
+     * achromatic (gray/black). Pixels with higher chroma are colorful and are brightened instead.
      */
     static INVERT_CHROMA_MAX = 40;
+
+    /**
+     * BT.709 luminance ceiling (0–255) for colorful (high-chroma) pixels to receive brightening.
+     * Colorful pixels above this are already visible on dark backgrounds.
+     */
+    static COLORFUL_BRIGHTEN_LUM_MAX = 110;
+
+    /**
+     * HSL lightness floor (0–1) applied to dark colorful pixels after brightening.
+     * Dark red (L≈0.2) will be lifted to this lightness while keeping its hue and saturation.
+     */
+    static COLORFUL_MIN_LIGHTNESS = 0.42;
 
     static svgUrlToPngSibling(imageUrl) {
       return imageUrl.replace(/\.svg(?=$|[?#])/i, '.png');
@@ -217,9 +229,11 @@
     }
 
     /**
-     * Per-pixel smart invert: only flips pixels that are both dark (low luminance) and
-     * achromatic (low chroma). Colorful pixels are left unchanged so hues like red and
-     * green are preserved even when the overall icon is dark-themed.
+     * Per-pixel smart invert:
+     *   - Achromatic dark pixels (low chroma + low lum): full RGB invert → near-white.
+     *   - Colorful dark pixels (high chroma + low lum): HSL lightness is lifted to
+     *     COLORFUL_MIN_LIGHTNESS, preserving hue and saturation (dark red → brighter red).
+     *   - Everything else: left untouched.
      * @param {CanvasRenderingContext2D} ctx
      * @param {number} width
      * @param {number} height
@@ -234,21 +248,84 @@
         const r = data[i];
         const g = data[i + 1];
         const b = data[i + 2];
-        // High chroma means the pixel is colorful — leave it alone.
         const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-        if (chroma >= this.INVERT_CHROMA_MAX) {
-          continue;
-        }
-        // Pixel is grayish; only invert if it's actually dark.
         const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if (lum >= this.INVERT_LUM_MAX) {
-          continue;
+
+        if (chroma < this.INVERT_CHROMA_MAX) {
+          // Achromatic (grayish): invert if dark.
+          if (lum < this.INVERT_LUM_MAX) {
+            data[i] = 255 - r;
+            data[i + 1] = 255 - g;
+            data[i + 2] = 255 - b;
+          }
+        } else if (lum < this.COLORFUL_BRIGHTEN_LUM_MAX) {
+          // Colorful but dark: lift lightness while keeping hue and saturation.
+          const [h, s, l] = this.rgbToHsl(r, g, b);
+          if (l < this.COLORFUL_MIN_LIGHTNESS) {
+            const [nr, ng, nb] = this.hslToRgb(h, s, this.COLORFUL_MIN_LIGHTNESS);
+            data[i] = nr;
+            data[i + 1] = ng;
+            data[i + 2] = nb;
+          }
         }
-        data[i] = 255 - r;
-        data[i + 1] = 255 - g;
-        data[i + 2] = 255 - b;
       }
       ctx.putImageData(imageData, 0, 0);
+    }
+
+    /**
+     * @param {number} r 0–255
+     * @param {number} g 0–255
+     * @param {number} b 0–255
+     * @returns {[number, number, number]} [h 0–1, s 0–1, l 0–1]
+     */
+    static rgbToHsl(r, g, b) {
+      const rf = r / 255;
+      const gf = g / 255;
+      const bf = b / 255;
+      const max = Math.max(rf, gf, bf);
+      const min = Math.min(rf, gf, bf);
+      const l = (max + min) / 2;
+      if (max === min) {
+        return [0, 0, l];
+      }
+      const d = max - min;
+      const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      let h;
+      if (max === rf) {
+        h = (gf - bf) / d + (gf < bf ? 6 : 0);
+      } else if (max === gf) {
+        h = (bf - rf) / d + 2;
+      } else {
+        h = (rf - gf) / d + 4;
+      }
+      return [h / 6, s, l];
+    }
+
+    /**
+     * @param {number} h 0–1
+     * @param {number} s 0–1
+     * @param {number} l 0–1
+     * @returns {[number, number, number]} [r, g, b] 0–255
+     */
+    static hslToRgb(h, s, l) {
+      if (s === 0) {
+        const v = Math.round(l * 255);
+        return [v, v, v];
+      }
+      const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+      const p = 2 * l - q;
+      const hue2rgb = (t) => {
+        const tt = ((t % 1) + 1) % 1;
+        if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+        if (tt < 1 / 2) return q;
+        if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+        return p;
+      };
+      return [
+        Math.round(hue2rgb(h + 1 / 3) * 255),
+        Math.round(hue2rgb(h) * 255),
+        Math.round(hue2rgb(h - 1 / 3) * 255),
+      ];
     }
   }
 
